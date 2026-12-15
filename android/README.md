@@ -26,13 +26,16 @@ built per minor is driven by `android_abis` in the top-level `manifest.json`.
 
 ## Building from source only
 
-On Python 3.13+, `build.sh` links CPython against bzip2, libffi, OpenSSL, SQLite,
-xz and zstd binaries that CPython's `Android/android.py` downloads from
+`build.sh` links CPython against bzip2, libffi, OpenSSL, SQLite and xz binaries
+(and zstd on Python 3.13+) from
 [beeware/cpython-android-source-deps](https://github.com/beeware/cpython-android-source-deps)
-releases. App stores that build every app from source, such as F-Droid, don't
-accept those. `build-from-source.sh` first compiles them from their upstream
-source tarballs with beeware's own build scripts, then runs `build.sh` and
-`package-for-dart.sh`:
+releases: on 3.13+ CPython's `Android/android.py` downloads them, on 3.12
+`build.sh` itself. App stores that build every app from source, such as F-Droid,
+don't accept those. `build-from-source.sh` first compiles them from their upstream
+source tarballs with beeware's own build scripts, each with its recipe as of its
+release tag (such as `sqlite-3.45.3-3`), then runs `build.sh` and
+`package-for-dart.sh`. On 3.12 it also compiles a Python for the build machine
+first, which the 3.12 cross-build needs.
 
 ```
 NDK_HOME=/path/to/ndk DEPS_SRC=/path/to/cpython-android-source-deps \
@@ -41,9 +44,10 @@ NDK_HOME=/path/to/ndk DEPS_SRC=/path/to/cpython-android-source-deps \
 
 - `NDK_HOME`: an Android NDK. It stands in for the NDK versions that CPython
   and the deps scripts pin.
-- `DEPS_SRC`: a checkout of `beeware/cpython-android-source-deps`.
+- `DEPS_SRC`: a checkout of `beeware/cpython-android-source-deps`, with its
+  tags.
 
-It supports Python 3.13 and later, and writes:
+It supports Python 3.12 and later, and writes:
 
 - `dist/python-android-dart-<version>-<abi>.tar.gz`: the archive serious_python
   uses (set `SERIOUS_PYTHON_BUILD_DIST` to this `dist` directory).
