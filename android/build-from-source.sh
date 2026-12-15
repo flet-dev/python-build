@@ -1,6 +1,6 @@
 #!/bin/bash
-# Builds Python for Android from source only, for app stores that reject prebuilt
-# binaries (F-Droid). Same output as `build.sh` + `package-for-dart.sh`, but the
+# Builds Python for Android from source only, for builds that can't use prebuilt
+# binaries. Same output as `build.sh` + `package-for-dart.sh`, but the
 # libraries CPython links against (bzip2, libffi, openssl, sqlite, xz, zstd) are
 # compiled here from their upstream source tarballs instead of being downloaded
 # prebuilt from beeware/cpython-android-source-deps releases.
