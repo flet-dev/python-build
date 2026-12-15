@@ -85,25 +85,26 @@ echo "Min Android version: $api_level" >> $support_versions
 echo "---------------------" >> $support_versions
 
 if [ $version_int -le 312 ]; then
-    # Download and unpack libraries needed to compile Python. For a given Python
-    # version, we must maintain binary compatibility with existing wheels.
-    libs="bzip2-1.0.8-2 libffi-3.4.4-3 sqlite-3.45.3-3 xz-5.4.6-1"
-    if [ $version_int -le 308 ]; then
-        libs+=" openssl-1.1.1w-3"
-    else
-        libs+=" openssl-3.0.15-4"
-    fi
+    # Download and unpack libraries needed to compile Python. An archive that
+    # CACHE_DIR already holds, under its release name, is used instead of the
+    # download, as CPython's Android/android.py does for 3.13 and later.
+    . "$script_dir/legacy-deps.sh"
 
     url_prefix="https://github.com/beeware/cpython-android-source-deps/releases/download"
-    for name_ver in $libs; do
+    for name_ver in $legacy_deps; do
         IFS=- read lib_name lib_ver <<< "$name_ver"
-        url="$url_prefix/$name_ver/$name_ver-$HOST.tar.gz"
-        echo "$url"
-
         lib_dir="$script_dir/install/android/$abi/${lib_name}-${lib_ver}"
         mkdir -p $lib_dir
         lib_file=$downloads/${lib_name}-${lib_ver}-${abi}.tar.gz
-        curl -Lf "$url" -o $lib_file
+        cached="${CACHE_DIR:-}/$name_ver-$HOST.tar.gz"
+        if [ -n "${CACHE_DIR:-}" ] && [ -f "$cached" ]; then
+            echo "$cached"
+            cp "$cached" $lib_file
+        else
+            url="$url_prefix/$name_ver/$name_ver-$HOST.tar.gz"
+            echo "$url"
+            curl -Lf "$url" -o $lib_file
+        fi
         tar -xf $lib_file -C $lib_dir
         cp -R $lib_dir/* $PREFIX
         echo "${lib_name}: $lib_ver" >> $support_versions
