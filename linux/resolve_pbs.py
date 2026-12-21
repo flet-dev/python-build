@@ -21,6 +21,7 @@ import argparse
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -31,7 +32,14 @@ DL = f"https://github.com/{REPO}/releases/download"
 # PBS has a very long release history. A target micro that we'd ship is always recent,
 # so bound the newest-first fallback scan rather than crawling every page (which both
 # burns rate limit and risks gateway timeouts when the asset genuinely doesn't exist).
-MAX_FALLBACK_PAGES = 5  # 5 * 100 = 500 most-recent releases
+MAX_FALLBACK_PAGES = 20  # 20 * 5 = 100 most-recent releases
+
+# Each PBS release lists ~1000 assets inline, so GitHub answers larger pages (20 and
+# up) with "504 Gateway Timeout".
+RELEASES_PER_PAGE = 5
+
+# Attempts per request when GitHub answers 5xx or the connection fails.
+MAX_ATTEMPTS = 4
 
 
 def asset_name(version: str, arch: str, arch_ver: str, release: str) -> str:
@@ -49,8 +57,20 @@ def _get(url: str) -> bytes:
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     if token:
         req.add_header("Authorization", f"Bearer {token}")
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        return resp.read()
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                return resp.read()
+        except (urllib.error.URLError, TimeoutError) as exc:
+            # HTTPError is a URLError; a 4xx won't change on retry.
+            if isinstance(exc, urllib.error.HTTPError) and exc.code < 500:
+                raise
+            if attempt == MAX_ATTEMPTS:
+                raise
+            delay = 2**attempt
+            print(f"{url}: {exc}; retrying in {delay}s", file=sys.stderr)
+            time.sleep(delay)
+    raise AssertionError("unreachable")
 
 
 def _find_in_release(release: dict, version: str, arch: str, arch_ver: str) -> str | None:
@@ -74,7 +94,7 @@ def resolve(version: str, arch: str, arch_ver: str) -> str:
 
     # Fall back to paging newest-first (bounded) until we find a release with the asset.
     for page in range(1, MAX_FALLBACK_PAGES + 1):
-        releases = json.loads(_get(f"{API}?per_page=100&page={page}"))
+        releases = json.loads(_get(f"{API}?per_page={RELEASES_PER_PAGE}&page={page}"))
         if not releases:
             break
         for release in releases:  # API returns newest-first
@@ -85,7 +105,7 @@ def resolve(version: str, arch: str, arch_ver: str) -> str:
     raise SystemExit(
         f"No python-build-standalone asset found for "
         f"{asset_name(version, arch, arch_ver, '<release>')} "
-        f"in the {MAX_FALLBACK_PAGES * 100} most-recent releases."
+        f"in the {MAX_FALLBACK_PAGES * RELEASES_PER_PAGE} most-recent releases."
     )
 
 
